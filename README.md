@@ -39,7 +39,14 @@ takes out the protections in turn to show that the tests then fail.
 - A message repeats the printer's reason, and that can contain a part of the customer's address. The log leaves it out.
 - Changes after payment are not followed: edits, refunds, cancellations. Test orders are sent like real ones.
 - Every order goes out with one fixed delivery method (`MAIL`), also when the customer paid for a faster one.
+- It does not write back to Shopify. The order stays "unfulfilled" there, also when the books are shipped, and the
+  customer gets no tracking number from it. Do not order such a book again by hand.
+- An order with anything that is not in [books.json](books.json) is not sent, also when there is a book in it.
+  You get a message for each one, so a shop that also sells other things needs a change here.
 - Each product has one fixed PDF. Personal PDFs are not handled.
+- It knows only the orders that Shopify reports. Shopify [does not promise that every report arrives](https://shopify.dev/docs/apps/build/webhooks/best-practices),
+  and a report with a wrong signature is refused, with only a line in the log. You get no message about such an order.
+  A real service also needs a regular comparison with the list of paid orders in Shopify; this sample has none.
 - If the service is off for more than 4 hours, Shopify gives up on an order and
   [can stop reporting new ones](https://shopify.dev/docs/apps/build/webhooks/troubleshooting-webhooks).
   Switch the reports on again and compare the orders by hand.
@@ -61,7 +68,8 @@ docker compose up -d --build --wait
 docker compose exec app node demo/send-order.ts
 ```
 
-`docker compose --profile test down -v` removes everything again, also the saved orders.
+`docker compose --profile test down -v` removes the containers and their data, also the saved orders.
+Add `--rmi local` to remove the images built here too.
 
 ### Updating
 
@@ -72,7 +80,7 @@ docker compose up -d --build --wait
 
 Saved orders stay, and messages that were waiting are sent. At its start the service adds the one column that a
 database made by the first version does not have; there is nothing to do by hand. Do not run `docker compose down`
-in between: that takes the database away.
+in between, not even without `-v`: the new database then starts empty.
 
 ## For your developer
 
@@ -86,6 +94,9 @@ in between: that takes the database away.
 - [watch.ts](src/watch.ts) asks for the status of each job every 10 minutes, until it is shipped. It uses the
   [statuses that Lulu documents](https://api.lulu.com/docs/). Lulu also offers a webhook, but switches it off after
   5 failed calls in a row; asking still works after the service was away.
+- To connect a test shop: let Shopify send the topic `orders/paid` as JSON to `https://<your address>/webhooks/orders-paid`,
+  and fill in the required settings at the top of [settings.ts](src/settings.ts). `SHOPIFY_CLIENT_SECRET` must be the
+  secret that signs that webhook, or every order is refused.
 - Messages go to `NOTICE_URL` as `{"text": "..."}`, and are tried again until that address accepts them.
   One that is refused waits a minute, so the others go first.
 

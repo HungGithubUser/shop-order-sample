@@ -159,6 +159,31 @@ const cases: { without: string; changes: Change[]; fails: string }[] = [
     fails: "only a paid order that Shopify signed",
   },
   {
+    without: "a line in the log about a wrong signature",
+    changes: [["src/webhook.ts", `    console.error("Turned away a report: the signature is wrong. If this repeats, check SHOPIFY_CLIENT_SECRET.");\n`, ""]],
+    fails: "a report that is turned away",
+  },
+  {
+    without: "a line in the log about a wrong topic",
+    changes: [["src/webhook.ts", `    console.error("Turned away a report: its topic is not orders/paid. Check the webhook in Shopify.");\n`, ""]],
+    fails: "a report that is turned away",
+  },
+  {
+    without: "keeping a report that is turned away out of the log",
+    changes: [["src/webhook.ts", "check SHOPIFY_CLIENT_SECRET.\"", "check SHOPIFY_CLIENT_SECRET.\", String(rawBody)"]],
+    fails: "a report that is turned away",
+  },
+  {
+    without: "the company in the address",
+    changes: [["src/order.ts", " organization: to.company || undefined,", ""]],
+    fails: "the company goes to the printer",
+  },
+  {
+    without: "leaving out a missing phone number",
+    changes: [["src/order.ts", "to.phone || undefined", 'to.phone ?? ""']],
+    fails: "the company goes to the printer",
+  },
+  {
     without: "watching the job after the printer took it",
     changes: [["src/server.ts", "repeat(checkNextJob);\n", ""]],
     fails: "the printer rejects the PDF afterwards",

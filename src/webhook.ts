@@ -27,8 +27,14 @@ export async function receivePaidOrder(req: IncomingMessage): Promise<number> {
   if (size > MAX_BYTES) return 413;
   const rawBody = Buffer.concat(chunks);
 
-  if (!isFromShopify(rawBody, req.headers["x-shopify-hmac-sha256"] as string | undefined)) return 401;
-  if (req.headers["x-shopify-topic"] !== "orders/paid") return 400; // never print an unpaid order
+  if (!isFromShopify(rawBody, req.headers["x-shopify-hmac-sha256"] as string | undefined)) {
+    console.error("Turned away a report: the signature is wrong. If this repeats, check SHOPIFY_CLIENT_SECRET.");
+    return 401;
+  }
+  if (req.headers["x-shopify-topic"] !== "orders/paid") { // never print an unpaid order
+    console.error("Turned away a report: its topic is not orders/paid. Check the webhook in Shopify.");
+    return 400;
+  }
 
   const order: ShopifyOrder = JSON.parse(rawBody.toString("utf8"));
   const orderId = idFrom(order.admin_graphql_api_id);

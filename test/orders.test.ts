@@ -301,6 +301,34 @@ test("only a paid order that Shopify signed is accepted", async () => {
   assert.equal((await orders()).length, 1);
 });
 
+test("a report that is turned away leaves a line in the log, without order data", async () => {
+  const { child, send } = await startServer();
+  let log = "";
+  child.stdout!.on("data", (text) => (log += text));
+  child.stderr!.on("data", (text) => (log += text));
+
+  assert.equal(await send(paidOrder("5001"), { "x-shopify-hmac-sha256": Buffer.alloc(32).toString("base64") }), 401);
+  await until("a line about the signature", () => /signature is wrong.*\n/.test(log));
+  assert.equal(await send(paidOrder("5001"), { "x-shopify-topic": "orders/create" }), 400);
+  await until("a line about the topic", () => /not orders\/paid.*\n/.test(log));
+  assert.doesNotMatch(log, /5001|Zo|Example|40202|555|test-secret/);
+});
+
+test("the company goes to the printer, and a missing phone number is left out", async () => {
+  const { send } = await startServer();
+  const address = paidOrder("5001").shipping_address;
+  await send(paidOrder("5001", { shipping_address: { ...address, company: "Acme Ltd" } }));
+  await settled();
+  assert.equal((printer.state.jobs[0]!.shipping_address as any).organization, "Acme Ltd");
+
+  await send(paidOrder("5002", { shipping_address: { ...address, phone: "" } }));
+  await send(paidOrder("5003", { shipping_address: { ...address, phone: null, company: "" } }));
+  for (const { print_request } of (await orders()).slice(1)) {
+    assert.equal("phone_number" in print_request.shipping_address, false, "an empty phone number in the request");
+    assert.equal("organization" in print_request.shipping_address, false, "an empty company in the request");
+  }
+});
+
 test("a huge request is turned away and nothing personal goes to the log", async () => {
   const { child, send } = await startServer();
   let log = "";

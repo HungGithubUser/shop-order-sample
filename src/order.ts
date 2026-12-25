@@ -13,7 +13,7 @@ export type ShopifyOrder = {
   line_items: { admin_graphql_api_id: string; sku: string | null; name: string; quantity: number; current_quantity?: number }[];
   shipping_address?: {
     name: string; address1: string; address2: string | null; city: string; zip: string;
-    province_code: string | null; country_code: string; phone: string | null;
+    province_code: string | null; country_code: string; phone: string | null; company?: string | null;
   } | null;
 };
 
@@ -54,9 +54,10 @@ export function toPrintRequest(order: ShopifyOrder): { request: object } | { pro
       contact_email: settings.contactEmail,
       shipping_level: "MAIL",
       shipping_address: {
-        name: to.name, street1: to.address1, street2: to.address2 ?? "", city: to.city,
+        name: to.name, organization: to.company || undefined,
+        street1: to.address1, street2: to.address2 ?? "", city: to.city,
         state_code: to.province_code ?? "", postcode: to.zip, country_code: to.country_code,
-        phone_number: to.phone ?? "",
+        phone_number: to.phone || undefined, // left out: Lulu then uses the number in your account
       },
       line_items: lines,
     },
