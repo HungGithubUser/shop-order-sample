@@ -37,12 +37,22 @@ const schema = `
     created_at     timestamptz NOT NULL DEFAULT now()
   )`;
 
+// The first version made the table without this column. We look first, because ALTER TABLE has to wait for everybody
+// who uses the table, also when there is nothing to add.
+const addMissingColumn = `
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'print_orders'::regclass AND attname = 'notice_try_at') THEN
+      ALTER TABLE print_orders ADD COLUMN notice_try_at timestamptz NOT NULL DEFAULT now();
+    END IF;
+  END $$`;
+
 export async function createTable() {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(4711)"); // two servers may start together
     await client.query(schema);
+    await client.query(addMissingColumn);
     await client.query("COMMIT");
   } finally {
     client.release();

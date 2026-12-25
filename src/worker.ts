@@ -81,7 +81,10 @@ export async function sendNextNotice(): Promise<boolean> {
   try {
     await client.query("BEGIN");
     // One server at a time, or two could send the same notice. The lock ends with the transaction.
-    const lock = await client.query("SELECT pg_try_advisory_xact_lock(4712) AS mine");
+    // If this machine vanishes, PostgreSQL would wait for it for hours and keep the lock. So it gives up after 30 seconds;
+    // that must be longer than the 10 seconds that the notice address gets below.
+    const lock = await client.query(
+      "SELECT pg_try_advisory_xact_lock(4712) AS mine, set_config('idle_in_transaction_session_timeout', '30s', true)");
     if (!lock.rows[0].mine) return false;
     const { rows } = await client.query(
       `SELECT order_id, notice FROM print_orders

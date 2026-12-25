@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { after, afterEach, beforeEach, test } from "node:test";
 import pg from "pg";
 import { paidOrder, sendWebhook } from "../demo/shopify.ts";
@@ -52,10 +53,10 @@ async function kill(child: ChildProcess) {
   await once(child, "exit");
 }
 
-async function until(what: string, done: () => boolean | Promise<boolean>) {
-  const end = Date.now() + 10_000;
+async function until(what: string, done: () => boolean | Promise<boolean>, seconds = 10) {
+  const end = Date.now() + seconds * 1_000;
   while (!(await done())) {
-    if (Date.now() > end) assert.fail(`waited 10 seconds for: ${what}`);
+    if (Date.now() > end) assert.fail(`waited ${seconds} seconds for: ${what}`);
     await pause(20);
   }
 }
@@ -262,6 +263,20 @@ test("a message that is refused every time does not hold back the others", async
   await until("the first message", () => printer.state.notices.some((text) => /#5001/.test(text)));
 });
 
+test("a database made by the first version: the owner still gets the messages, old and new", async () => {
+  printer.state.failNotices = 1_000;
+  const first = await startServer();
+  await first.send(paidOrder("5001", { shipping_address: null }));
+  await kill(first.child);
+  await db.query("ALTER TABLE print_orders DROP COLUMN notice_try_at"); // the first version did not have it
+  printer.state.failNotices = 0;
+
+  const { send } = await startServer();
+  await until("the message that was waiting", () => printer.state.notices.some((text) => /#5001/.test(text)));
+  await send(paidOrder("5002", { shipping_address: null }));
+  await until("a new message", () => printer.state.notices.some((text) => /#5002/.test(text)));
+});
+
 test("different orders with almost the same number are all printed", async () => {
   const { send } = await startServer();
   // The first two are the same number to JavaScript; the third is the start of the first.
@@ -357,6 +372,39 @@ test("the database connection breaks while a message is on its way: the service 
   await pause(500);
   assert.equal(child.exitCode, null, "the server still runs");
   assert.equal(await send(paidOrder("5002")), 200);
+  // Saving "sent" failed on the broken connection, so the message comes once more on a new one.
+  await until("the message saved as sent", async () => (await orders())[0].notice_sent_at !== null);
+  assert.equal(printer.state.notices.length, 2, "messages");
+});
+
+test("the server's machine vanishes while a message is on its way: the next one sends it", async () => {
+  // The server reaches the database through this. When the server is gone, the database is not told, as after a power cut.
+  const kept: Socket[] = [];
+  const { hostname, port } = new URL(process.env.DATABASE_URL!);
+  const between = createServer((server) => {
+    const database = connect(Number(port || 5432), hostname);
+    kept.push(database);
+    for (const socket of [server, database]) socket.on("error", () => {});
+    server.pipe(database, { end: false });
+    database.pipe(server);
+  });
+  await new Promise<void>((resolve) => between.listen(0, resolve));
+  try {
+    const url = new URL(process.env.DATABASE_URL!);
+    url.hostname = "127.0.0.1";
+    url.port = String((between.address() as AddressInfo).port);
+    const first = await startServer({ DATABASE_URL: url.href });
+    printer.state.noticeDelayMs = 1_000;
+    await first.send(paidOrder("5001", { shipping_address: null }));
+    await until("the message on its way", () => printer.state.notices.length > 0);
+    await kill(first.child);
+
+    await startServer();
+    await until("the message from the next server", () => printer.state.notices.length === 2, 45);
+  } finally {
+    kept.forEach((socket) => socket.destroy());
+    between.close();
+  }
 });
 
 test("the job stays unpaid: one message, also after a restart, and a later problem is still told", async () => {

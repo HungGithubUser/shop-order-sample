@@ -114,9 +114,24 @@ const cases: { without: string; changes: Change[]; fails: string }[] = [
     fails: "a message that is refused every time",
   },
   {
+    without: "the new column in an existing table",
+    changes: [["src/db.ts", "    await client.query(addMissingColumn);\n", ""]],
+    fails: "a database made by the first version",
+  },
+  {
     without: "care for a connection that breaks while we use it",
     changes: [["src/db.ts", 'db.on("connect", (client) => client.on("error", () => {}));', ""]],
     fails: "the database connection breaks",
+  },
+  {
+    without: "going on after a failed try to send a message",
+    changes: [["src/worker.ts", "      console.error(`${job.name}:`, error instanceof Error ? error.message : error);\n", "      return;\n"]],
+    fails: "the database connection breaks",
+  },
+  {
+    without: "a time limit for a server that vanished",
+    changes: [["src/worker.ts", ", set_config('idle_in_transaction_session_timeout', '30s', true)", ""]],
+    fails: "the server's machine vanishes",
   },
   {
     without: "a message for an order without address",

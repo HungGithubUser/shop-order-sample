@@ -30,3 +30,7 @@ for (let i = 0; i < 40 && !(notices.length === 2 && jobs); i++) {
 }
 console.log(`\nPrint jobs for ${order.name}: ${jobs}`);
 for (const notice of notices) console.log(`Message to the owner: ${notice}`);
+if (jobs !== 1 || notices.length !== 2) {
+  console.error("Expected 1 print job and 2 messages");
+  process.exitCode = 1;
+}

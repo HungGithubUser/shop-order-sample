@@ -61,7 +61,18 @@ docker compose up -d --build --wait
 docker compose exec app node demo/send-order.ts
 ```
 
-`docker compose --profile test down -v` removes everything again.
+`docker compose --profile test down -v` removes everything again, also the saved orders.
+
+### Updating
+
+```
+git pull
+docker compose up -d --build --wait
+```
+
+Saved orders stay, and messages that were waiting are sent. At its start the service adds the one column that a
+database made by the first version does not have; there is nothing to do by hand. Do not run `docker compose down`
+in between: that takes the database away.
 
 ## For your developer
 
