@@ -85,17 +85,25 @@ export async function sendNextNotice(): Promise<boolean> {
     if (!lock.rows[0].mine) return false;
     const { rows } = await client.query(
       `SELECT order_id, notice FROM print_orders
-       WHERE notice IS NOT NULL AND notice_sent_at IS NULL ORDER BY created_at LIMIT 1`);
+       WHERE notice IS NOT NULL AND notice_sent_at IS NULL
+         AND (notice_try_at <= now() OR notice_try_at > now() + interval '1 hour') -- as in sendNextOrder
+       ORDER BY notice_try_at LIMIT 1`);
     if (!rows[0]) return false;
     const { order_id, notice } = rows[0];
 
-    const response = await fetch(settings.noticeUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: notice }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`the notice address answered ${response.status}`);
+    try {
+      const response = await fetch(settings.noticeUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: notice }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error(`the notice address answered ${response.status}`);
+    } catch (error) {
+      await client.query(`UPDATE print_orders SET notice_try_at = now() + $2 * interval '1 millisecond' WHERE order_id = $1`,
+        [order_id, settings.retryMs]);
+      throw error;
+    }
     await client.query(`UPDATE print_orders SET notice_sent_at = now() WHERE order_id = $1 AND notice = $2`, [order_id, notice]);
     return true;
   } finally {

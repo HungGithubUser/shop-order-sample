@@ -109,6 +109,16 @@ const cases: { without: string; changes: Change[]; fails: string }[] = [
     fails: "the printer refuses the order",
   },
   {
+    without: "letting other messages go first after a refused one",
+    changes: [["src/worker.ts", "SET notice_try_at = now() + $2 * interval '1 millisecond'", "SET notice_try_at = notice_try_at + $2 * interval '0 millisecond'"]],
+    fails: "a message that is refused every time",
+  },
+  {
+    without: "care for a connection that breaks while we use it",
+    changes: [["src/db.ts", 'db.on("connect", (client) => client.on("error", () => {}));', ""]],
+    fails: "the database connection breaks",
+  },
+  {
     without: "a message for an order without address",
     changes: [["src/webhook.ts", "problem && refusedNotice(order.name, problem)", "null"]],
     fails: "an order that we cannot turn into a print job",

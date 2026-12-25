@@ -35,9 +35,10 @@ takes out the protections in turn to show that the tests then fail.
 - It stops watching when the books are shipped, or after a rejection, cancellation or production problem.
   A job that stays in production too long gives no message.
 - It sends no message when the service itself is off. If your message address does not work, that shows only in the log.
-- A message can arrive twice, if the service stops, or loses the answer, just after sending it.
+- A message can arrive twice, if the service stops, or loses the answer or its database connection, just after sending it.
 - A message repeats the printer's reason, and that can contain a part of the customer's address. The log leaves it out.
 - Changes after payment are not followed: edits, refunds, cancellations. Test orders are sent like real ones.
+- Every order goes out with one fixed delivery method (`MAIL`), also when the customer paid for a faster one.
 - Each product has one fixed PDF. Personal PDFs are not handled.
 - If the service is off for more than 4 hours, Shopify gives up on an order and
   [can stop reporting new ones](https://shopify.dev/docs/apps/build/webhooks/troubleshooting-webhooks).
@@ -75,6 +76,7 @@ docker compose exec app node demo/send-order.ts
   [statuses that Lulu documents](https://api.lulu.com/docs/). Lulu also offers a webhook, but switches it off after
   5 failed calls in a row; asking still works after the service was away.
 - Messages go to `NOTICE_URL` as `{"text": "..."}`, and are tried again until that address accepts them.
+  One that is refused waits a minute, so the others go first.
 
 ## Author
 

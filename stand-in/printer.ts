@@ -42,6 +42,8 @@ export async function startStandIn(port = 0) {
     garbled: false,
     /** This many notices are answered with 500. */
     failNotices: 0,
+    /** A notice with this text is always answered with 400. */
+    refuseNotice: null as string | null,
     /** Wait this long before a notice is answered. */
     noticeDelayMs: 0,
     /** Wait this long before a search answer goes out. */
@@ -60,6 +62,7 @@ export async function startStandIn(port = 0) {
     if (url.pathname === "/notices") {
       if (req.method === "GET") return answer(200, state.notices);
       if (state.failNotices > 0) { state.failNotices--; return answer(500, {}); }
+      if (state.refuseNotice && body.includes(state.refuseNotice)) return answer(400, {});
       state.notices.push(JSON.parse(body).text);
       await new Promise((resolve) => setTimeout(resolve, state.noticeDelayMs));
       return answer(200, {});

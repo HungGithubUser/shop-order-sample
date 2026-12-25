@@ -250,6 +250,18 @@ test("an order that we cannot turn into a print job also reaches the owner", asy
   assert.equal(printer.state.posts, 0);
 });
 
+test("a message that is refused every time does not hold back the others", async () => {
+  printer.state.refuseNotice = "#5001";
+  const { send } = await startServer();
+  await send(paidOrder("5001", { shipping_address: null }));
+  await send(paidOrder("5002", { shipping_address: null }));
+  await until("the second message", () => printer.state.notices.some((text) => /#5002/.test(text)));
+  assert.equal(printer.state.notices.length, 1, "only the second message arrived");
+
+  printer.state.refuseNotice = null; // the first one was not given up
+  await until("the first message", () => printer.state.notices.some((text) => /#5001/.test(text)));
+});
+
 test("different orders with almost the same number are all printed", async () => {
   const { send } = await startServer();
   // The first two are the same number to JavaScript; the third is the start of the first.
@@ -332,6 +344,19 @@ test("the server dies between a rejection and the message: the next one sends it
   await until("a message to the owner", () => printer.state.notices.length > 0);
   await pause(500);
   assert.equal(printer.state.notices.length, 1, "messages");
+});
+
+test("the database connection breaks while a message is on its way: the service goes on", async () => {
+  const { child, send } = await startServer();
+  printer.state.noticeDelayMs = 1_000;
+  await send(paidOrder("5001", { shipping_address: null }));
+  await until("the message on its way", () => printer.state.notices.length > 0);
+  const { rowCount } = await db.query(
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'");
+  assert.equal(rowCount, 1, "connections cut");
+  await pause(500);
+  assert.equal(child.exitCode, null, "the server still runs");
+  assert.equal(await send(paidOrder("5002")), 200);
 });
 
 test("the job stays unpaid: one message, also after a restart, and a later problem is still told", async () => {

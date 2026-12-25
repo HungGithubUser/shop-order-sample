@@ -7,6 +7,9 @@ export const db = new pg.Pool({
   query_timeout: 10_000, // a dead connection must not stop the worker
 });
 db.on("error", (error) => console.error("Lost a database connection:", error.message));
+// The line above covers only idle connections. One that is lost while we hold it would stop Node.
+// The next query on it fails, and that error is handled where it happens.
+db.on("connect", (client) => client.on("error", () => {}));
 
 // waiting      we still have to send it to the printer
 // at_printer   the printer has it; print_job_id is their number, and we watch it
@@ -25,6 +28,7 @@ const schema = `
     last_error     text,
     notice         text,
     notice_sent_at timestamptz,
+    notice_try_at  timestamptz NOT NULL DEFAULT now(), -- later after a failure, so the other notices go first
     checked_at     timestamptz, -- last time we asked for the status of the job
     seen_at        timestamptz, -- last time we got an answer
     printer_status text,
