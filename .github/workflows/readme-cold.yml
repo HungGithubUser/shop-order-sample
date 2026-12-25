@@ -2,6 +2,9 @@ name: README from a fresh clone
 on:
   push:
     branches: [lab/readme-cold]
+concurrency:
+  group: readme-cold
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

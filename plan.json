@@ -14,7 +14,7 @@
    "git reset -q --hard 83e2837 && git log --oneline -1",
    "docker compose up -d --build --wait",
    "docker compose exec app node demo/send-order.ts",
-   "docker compose exec db psql -U postgres -x -c 'select * from print_orders'"
+   "docker compose exec db psql -U postgres -P pager=off -x -c 'select * from print_orders'"
   ],
   "only": "^(git pull|docker compose up)",
   "skipLines": [
@@ -22,7 +22,7 @@
   ],
   "after": [
    "git log --oneline -1",
-   "docker compose exec db psql -U postgres -x -c 'select * from print_orders'",
+   "docker compose exec db psql -U postgres -P pager=off -x -c 'select * from print_orders'",
    "docker compose exec app node demo/send-order.ts",
    "docker compose logs app"
   ]
