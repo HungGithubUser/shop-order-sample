@@ -1,0 +1,22 @@
+name: README commands
+on:
+  push:
+    branches: [lab/readme-fix]
+permissions:
+  contents: read
+jobs:
+  readme:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        job: [all blocks]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Empty the machine of images
+        run: docker system prune -af --volumes > /dev/null
+      - name: Paste the blocks of the README in the printed order
+        run: python3 lab/check.py "${{ matrix.job }}"
