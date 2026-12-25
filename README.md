@@ -54,11 +54,24 @@ takes out the protections in turn to show that the tests then fail.
 
 ## Try it
 
-You need only Docker.
+You need [Docker](https://docs.docker.com/get-started/get-docker/), and [git](https://git-scm.com/downloads) to get the files.
+Start Docker, open a terminal and get the files:
 
 ```
-docker compose run --rm --build test                  # the tests, 1-2 minutes
-docker compose run --rm --build test npm run prove    # without the protections, 5-8 minutes
+git clone https://github.com/HungGithubUser/shop-order-sample.git
+cd shop-order-sample
+```
+
+Run the tests (1-2 minutes):
+
+```
+docker compose run --rm --build test
+```
+
+Take out the protections in turn, to see that the tests then fail (5-8 minutes):
+
+```
+docker compose run --rm --build test npm run prove
 ```
 
 See it work: one order reported three times, one that the printer refuses, and one with a faulty PDF.
