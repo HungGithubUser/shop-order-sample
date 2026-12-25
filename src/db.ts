@@ -1,0 +1,46 @@
+import pg from "pg";
+import { settings } from "./settings.ts";
+
+export const db = new pg.Pool({
+  connectionString: settings.databaseUrl,
+  connectionTimeoutMillis: 3_000, // Shopify waits 5 seconds for an answer
+  query_timeout: 10_000, // a dead connection must not stop the worker
+});
+db.on("error", (error) => console.error("Lost a database connection:", error.message));
+
+// waiting      we still have to send it to the printer
+// at_printer   the printer has it; print_job_id is their number, and we watch it
+// shipped      the printer sent the books; nothing left to do
+// needs_owner  it will not be printed without a person; the notice says why
+const schema = `
+  CREATE TABLE IF NOT EXISTS print_orders (
+    order_id       text PRIMARY KEY,
+    order_name     text NOT NULL,
+    status         text NOT NULL CHECK (status IN ('waiting', 'at_printer', 'shipped', 'needs_owner')),
+    print_request  jsonb,
+    print_job_id   text,
+    sent_at        timestamptz, -- set just before we send it; then it is never sent again
+    tries          int NOT NULL DEFAULT 0,
+    next_try_at    timestamptz NOT NULL DEFAULT now(),
+    last_error     text,
+    notice         text,
+    notice_sent_at timestamptz,
+    checked_at     timestamptz, -- last time we asked for the status of the job
+    seen_at        timestamptz, -- last time we got an answer
+    printer_status text,
+    printer_status_since timestamptz,
+    told           text[] NOT NULL DEFAULT '{}', -- problems with the job that the owner knows
+    created_at     timestamptz NOT NULL DEFAULT now()
+  )`;
+
+export async function createTable() {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(4711)"); // two servers may start together
+    await client.query(schema);
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+}
