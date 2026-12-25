@@ -1,0 +1,31 @@
+name: README from a fresh clone
+on:
+  push:
+    branches: [lab/readme-cold]
+permissions:
+  contents: read
+jobs:
+  readme:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ["as-printed","update-from-first-version"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - name: Empty the machine of images and packages, show the versions
+        run: |
+          docker system prune -af --volumes > /dev/null
+          rm -rf ~/.nuget ~/.npm
+          docker images; docker version --format '{{.Server.Version}}'; docker compose version; node --version; git --version; nproc; free -h; df -h /
+      - run: git clone https://github.com/HungGithubUser/shop-order-sample.git fresh && git -C fresh log --oneline -1
+      - run: node kit/cold.js fresh results kit/plan.json ${{ matrix.job }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.job }}
+          path: results

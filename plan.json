@@ -1,0 +1,30 @@
+{
+ "as-printed": {
+  "skip": [
+   "^docker compose down$"
+  ],
+  "after": [
+   "docker compose exec app node demo/send-order.ts",
+   "docker compose --profile test down -v --rmi local",
+   "docker ps -a; docker volume ls; docker images; git status --short"
+  ]
+ },
+ "update-from-first-version": {
+  "before": [
+   "git reset -q --hard 83e2837 && git log --oneline -1",
+   "docker compose up -d --build --wait",
+   "docker compose exec app node demo/send-order.ts",
+   "docker compose exec db psql -U postgres -x -c 'select * from print_orders'"
+  ],
+  "only": "^(git pull|docker compose up)",
+  "skipLines": [
+   67
+  ],
+  "after": [
+   "git log --oneline -1",
+   "docker compose exec db psql -U postgres -x -c 'select * from print_orders'",
+   "docker compose exec app node demo/send-order.ts",
+   "docker compose logs app"
+  ]
+ }
+}
